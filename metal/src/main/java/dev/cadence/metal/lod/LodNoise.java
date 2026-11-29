@@ -655,7 +655,7 @@ final class LodNoise {
 						texTop = this.ice;
 					} else {
 						texTop = null;
-						sideColor = topColor;  // (the floor: LodChunks.summarize)
+						sideColor = LodColors.floorLit(topColor, depth);  // (the floor as lit at its depth: LodChunks.summarize)
 						topColor = LodColors.underWater(topColor, LodColors.top(this.water, b, bx, bz), depth);
 					}
 					t.water[i] = (short) waterTop;

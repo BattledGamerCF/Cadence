@@ -37,9 +37,9 @@ import org.joml.FrustumIntersection;
 final class LodField {
 	/**
 	 * The disk cache's format; 11 added the resource packs a tile was made under (10 is still read: packs unknown); 14: water
-	 * colored as the game draws it (LodColors.underWater; 10 to 13 are still read, and a generated world makes them again).
+	 * colored as the game draws it (LodColors.underWater; 10 to 13 are still read, and a generated world makes them again); 15: water cells' sides lit at their depth (LodColors.floorLit).
 	 */
-	static final int FORMAT = 14;
+	static final int FORMAT = 15;
 	final LodNoise noise;
 	final LodClip clip;
 	/** The game's own trees on level-0 tiles (null: -Dcadence.lod.trees=false). */

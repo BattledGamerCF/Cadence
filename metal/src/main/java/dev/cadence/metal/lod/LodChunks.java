@@ -271,7 +271,7 @@ final class LodChunks {
 				// (its sides show only under the surface, through the real water past the render distance, where a sight line
 				// under the surface passes the real terrain's edge before it reaches the floor: the floor, not a second water,
 				// which was a dark band along the render distance)
-				sideColor = color;
+				sideColor = LodColors.floorLit(color, depth);
 				color = LodColors.underWater(color, LodColors.top(WATER, b, x, z), depth);
 			}
 			int surface = s.water[i] != LodTile.DRY ? Math.max(s.water[i], s.height[i]) : s.height[i];

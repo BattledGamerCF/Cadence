@@ -147,11 +147,20 @@ public final class LodColors {
 	 * render distance.
 	 */
 	static int underWater(int floor, int water, int depth) {
+		return mix(floorLit(floor, depth), water, 0.706F);
+	}
+
+	/**
+	 * The floor under DEPTH blocks of water as lit there (the sky light left at its depth): also a water cell's sides, which show
+	 * only through the real water past the render distance. Unlit, they were a flat pale strip of sand under the real water along
+	 * the hand-off (issue #7).
+	 */
+	static int floorLit(int floor, int depth) {
 		float level = Math.clamp(15 - depth, 0, 15) / 15.0F;
 		float lit = level / (4 - 3 * level);
 		// (the game's default brightness, halfway between its dark and bright curves)
 		float light = 0.5F * lit + 0.5F * (1 - (float) Math.pow(1 - lit, 4));
-		return mix(scale(floor, light), water, 0.706F);
+		return scale(floor, light);
 	}
 
 	static int scale(int c, float f) {
