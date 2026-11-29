@@ -1,0 +1,8 @@
+{
+	"required": false,
+	"package": "dev.cadence.metal.mixin.netprobe",
+	"plugin": "dev.cadence.metal.mixin.netprobe.NetProbeMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["ProbeClientMixin", "ProbeConnectionMixin", "ProbePacketMixin", "ProbeSoundMixin"],
+	"injectors": { "defaultRequire": 1 }
+}

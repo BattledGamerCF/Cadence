@@ -46,6 +46,7 @@ final class FastInflate extends CompressionDecoder {
 				throw new DecoderException("Badly compressed packet - size of " + size + " is larger than protocol maximum of " + MAXIMUM_UNCOMPRESSED_LENGTH);
 		}
 		int n = in.readableBytes();
+		long probe = NetProbe.ON ? System.nanoTime() : 0;
 		ByteBuf inflated = ctx.alloc().directBuffer(size);
 		try {
 			long src = buffers.readable(in, n);
@@ -61,6 +62,7 @@ final class FastInflate extends CompressionDecoder {
 		}
 		FastNet.INFLATED.addAndGet(size);
 		FastNet.PACKETS.incrementAndGet();
+		if (probe != 0) NetProbe.netTime(System.nanoTime() - probe);
 		out.add(inflated);
 	}
 

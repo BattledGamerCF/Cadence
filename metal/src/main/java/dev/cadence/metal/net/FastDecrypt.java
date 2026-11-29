@@ -27,6 +27,7 @@ final class FastDecrypt extends CipherDecoder {
 	@Override
 	protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
 		int n = in.readableBytes();
+		long probe = NetProbe.ON ? System.nanoTime() : 0;
 		ByteBuf plain = ctx.alloc().directBuffer(n);
 		try {
 			long src = n > 0 ? buffers.readable(in, n) : 0;
@@ -38,6 +39,10 @@ final class FastDecrypt extends CipherDecoder {
 			throw e;
 		}
 		FastNet.DECRYPTED.addAndGet(n);
+		if (probe != 0) {
+			NetProbe.bytes(n);
+			NetProbe.netTime(System.nanoTime() - probe);
+		}
 		out.add(plain);
 	}
 
