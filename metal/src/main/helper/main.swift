@@ -188,9 +188,134 @@ func listen() {
 		else if args[i] == "--file", i + 1 < args.count { file = args[i + 1]; i += 2 }
 		else { i += 1 }
 	}
-	let l = Listener(out: URL(fileURLWithPath: args[2]), locale: locale, parent: parent)
+	let out = URL(fileURLWithPath: args[2])
+	// macOS 26+: SpeechAnalyzer (on-device, works with Siri and Dictation turned off, no speech-recognition permission).
+	// The older SFSpeechRecognizer stops with "Siri and Dictation are disabled" when they are off: most players.
+	if #available(macOS 26.0, *), ProcessInfo.processInfo.environment["CADENCE_VOICE_LEGACY"] == nil {
+		let a = Analyzer(out: out, locale: locale, parent: parent)
+		Task { await a.run(file: file) }
+		dispatchMain()
+	}
+	let l = Listener(out: out, locale: locale, parent: parent)
 	l.authorize()
 	if let f = file { l.listenFile(URL(fileURLWithPath: f)) } else { l.listenMicrophone() }
+}
+
+func appendLine(_ out: URL, _ line: String) {
+	let data = (line + "\n").data(using: .utf8)!
+	if let h = try? FileHandle(forWritingTo: out) {
+		h.seekToEndOfFile()
+		h.write(data)
+		try? h.close()
+	} else {
+		try? data.write(to: out)
+	}
+}
+
+/** Asks for the microphone up front (otherwise the first session hears silence while macOS asks). */
+func microphoneAllowed() async -> Bool {
+	switch AVCaptureDevice.authorizationStatus(for: .audio) {
+	case .authorized: return true
+	case .notDetermined: return await AVCaptureDevice.requestAccess(for: .audio)
+	default: return false
+	}
+}
+
+@available(macOS 26.0, *)
+final class Analyzer: @unchecked Sendable {
+	let out: URL
+	let locale: String
+	let parent: pid_t
+	let engine = AVAudioEngine()
+
+	init(out: URL, locale: String, parent: pid_t) {
+		self.out = out
+		self.locale = locale
+		self.parent = parent
+	}
+
+	func stop(_ status: String? = nil) -> Never {
+		if let s = status { appendLine(out, s) }
+		engine.stop()
+		if status == nil {
+			try? FileManager.default.removeItem(at: out)
+		}
+		try? FileManager.default.removeItem(atPath: out.path + ".stop")
+		exit(status == nil ? 0 : 1)
+	}
+
+	func run(file: String?) async {
+		var found = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: locale))
+		if found == nil { found = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) }
+		guard let loc = found else { stop("#no on-device speech recognition on this Mac") }
+		let transcriber = SpeechTranscriber(locale: loc, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+		do {
+			if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+				// (Apple's on-device speech model for this language, from Apple, once: needed before anything is heard)
+				appendLine(out, "#downloading Apple's speech model")
+				try await install.downloadAndInstall()
+			}
+		} catch {
+			stop("#speech model: \(error.localizedDescription)")
+		}
+		let analyzer = SpeechAnalyzer(modules: [transcriber])
+		// (the command words, so "time set day" isn't heard as "times that day")
+		let context = AnalysisContext()
+		context.contextualStrings = [.general: ["Cadence", "open inventory", "close", "jump", "screenshot", "take a photo",
+			"save replay", "clip that", "pause", "hide hud", "show hud", "first person", "third person", "slot", "next item",
+			"previous item", "Cadence say", "Cadence command", "time set day", "time set night", "weather clear", "gamemode"]]
+		try? await analyzer.setContext(context)
+		let results = Task {
+			do {
+				for try await r in transcriber.results where r.isFinal {
+					let text = String(r.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+					if !text.isEmpty { appendLine(out, text) }
+				}
+			} catch {
+				appendLine(out, "#\(error.localizedDescription)")
+			}
+		}
+		if let f = file {
+			do {
+				let audio = try AVAudioFile(forReading: URL(fileURLWithPath: f))
+				if let end = try await analyzer.analyzeSequence(from: audio) { try await analyzer.finalizeAndFinish(through: end) }
+				else { await analyzer.cancelAndFinishNow() }
+				_ = await results.result
+			} catch {
+				appendLine(out, "#error \(error.localizedDescription)")
+			}
+			exit(0)
+		}
+		guard await microphoneAllowed() else { stop("#denied microphone (System Settings > Privacy & Security > Microphone)") }
+		let input = engine.inputNode
+		let natural = input.outputFormat(forBus: 0)
+		if natural.sampleRate == 0 || natural.channelCount == 0 { stop("#no microphone") }
+		guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber], considering: natural),
+			let converter = AVAudioConverter(from: natural, to: format) else { stop("#microphone format not supported") }
+		let (stream, feed) = AsyncStream<AnalyzerInput>.makeStream()
+		input.installTap(onBus: 0, bufferSize: 4096, format: natural) { buffer, _ in
+			let frames = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / natural.sampleRate) + 1
+			guard let converted = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return }
+			var given = false
+			var error: NSError?
+			converter.convert(to: converted, error: &error) { _, status in
+				if given { status.pointee = .noDataNow; return nil }
+				given = true
+				status.pointee = .haveData
+				return buffer
+			}
+			if error == nil && converted.frameLength > 0 { feed.yield(AnalyzerInput(buffer: converted)) }
+		}
+		engine.prepare()
+		do { try engine.start() } catch { stop("#microphone: \(error.localizedDescription)") }
+		do { try await analyzer.start(inputSequence: stream) } catch { stop("#speech: \(error.localizedDescription)") }
+		appendLine(out, "#listening")
+		while true {
+			try? await Task.sleep(for: .milliseconds(200))
+			if FileManager.default.fileExists(atPath: out.path + ".stop") { feed.finish(); stop() }
+			if parent > 0 && kill(parent, 0) != 0 && errno == ESRCH { feed.finish(); stop() }  // (the game quit or crashed)
+		}
+	}
 }
 
 var signalSources: [DispatchSourceSignal] = []

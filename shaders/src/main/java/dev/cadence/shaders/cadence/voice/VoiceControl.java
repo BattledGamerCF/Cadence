@@ -182,11 +182,11 @@ public final class VoiceControl {
 			mc.pauseGame(false);
 			return "paused";
 		}
-		if (has(p, "hide hud", "hide the hud")) {
+		if (has(p, "hide hud", "hide the hud", "hide hood", "hide head", "hide heads up display", "hide the hood")) {
 			if (!mc.gui.hud.isHidden()) mc.gui.hud.toggle();
 			return "HUD hidden";
 		}
-		if (has(p, "show hud", "show the hud")) {
+		if (has(p, "show hud", "show the hud", "show hood", "show head", "show heads up display", "show the hood")) {
 			if (mc.gui.hud.isHidden()) mc.gui.hud.toggle();
 			return "HUD shown";
 		}
