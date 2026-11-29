@@ -2,6 +2,13 @@
 
 Versions are `cadence` / `cadence_shaders`. The release jar contains both, plus Cadence HUD.
 
+## Unreleased
+
+- **Voice Control works with Siri and Dictation turned off.** Apple's older speech recognizer refuses to run without them, and Voice Control showed "Listening" while hearing nothing. On macOS 26 and later it uses Apple's newer on-device speech recognition, which needs neither; the microphone is asked for when Voice Control starts, and a missing microphone or permission is shown instead of "Listening".
+- Frame Generation Ultra renders a new frame once a turn would bring 8 pixels of new picture in at the screen's edge, not only every 2 degrees. Turning, the edge was a band of stretched streaks; it now renders about every other frame while turning and as rarely as before when still. The strip a turn brings in is also filled with the picture mirrored about the edge instead of its edge pixels stretched.
+- Far terrain: looking down through water at the render distance's edge showed a pale line (the far water's sides were the seabed unlit); they are now lit as the seabed is at that depth (#7).
+- Net probe for "the fps is fine but the connection feels bad": with the file `config/cadence-netprobe`, Cadence writes `logs/cadence-netprobe.log`, a line a second about packets, their waits and handling time, sound and ping, and a line for each spike.
+
 ## 1.1.0-beta.5 / shaders 0.3.36 (2026-11-21)
 
 Includes beta.3 and beta.4, which were not released on their own.
