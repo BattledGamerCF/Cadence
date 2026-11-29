@@ -487,6 +487,13 @@ public final class FrameGen {
 	}
 	/** A real frame once the view has turned this many degrees since the last one (0: turning never asks for one). */
 	public static volatile float ultraTurn = floatProp("cadence.fg.ultraTurn", 2.0f);
+	/**
+	 * ... or sooner, once the turn has brought this many pixels of new picture in at the screen's edge (0: only ultraTurn). The
+	 * generated frame has nothing for that strip but the edge stretched: at 2 degrees alone, turning 20 degrees a second, a band
+	 * of streaks along the edge (11-29 test, Complementary + Euphoria). 8 px: a real frame about every other frame while
+	 * turning, a still view as before.
+	 */
+	public static volatile float ultraTurnPixels = floatProp("cadence.fg.ultraTurnPx", 8.0f);
 	/** ... or the camera has moved this many blocks (0: never). */
 	public static volatile float ultraMove = floatProp("cadence.fg.ultraMove", 0.5f);
 	/** ... or an entity near the player has moved this many blocks (0: entities never ask for one). */
@@ -616,7 +623,13 @@ public final class FrameGen {
 		if (ultraTurn > 0) {
 			qNow.setFromNormalized(rotation);
 			qSnap.setFromNormalized(slotRot[a]);
-			if (Math.toDegrees(qNow.difference(qSnap).angle()) > ultraTurn) return "turn";
+			double limit = ultraTurn;
+			if (ultraTurnPixels > 0 && width > 0 && slotProj[a].m00() > 0) {
+				// (degrees per pixel across the screen: the horizontal field of view over the width)
+				double degPerPixel = Math.toDegrees(2 * Math.atan(1 / slotProj[a].m00())) / width;
+				limit = Math.min(limit, ultraTurnPixels * degPerPixel);
+			}
+			if (Math.toDegrees(qNow.difference(qSnap).angle()) > limit) return "turn";
 		}
 		if (ultraMove > 0) {
 			double dx = x - slotPos[a][0], dy = y - slotPos[a][1], dz = z - slotPos[a][2];
