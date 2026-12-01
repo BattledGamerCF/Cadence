@@ -8,8 +8,8 @@ uniform sampler2D colortex0;
 uniform sampler2D depthtex0;
 uniform mat4 gbufferProjection;
 uniform mat4 gbufferProjectionInverse;
-uniform vec3 shadowLightPosition;
-uniform float sunAngle;
+uniform vec3 sunPosition;
+uniform mat4 gbufferModelView;
 uniform float rainStrength;
 uniform ivec2 eyeBrightnessSmooth;
 uniform int isEyeInWater;
@@ -80,14 +80,18 @@ void main() {
 	}
 #endif
 
-	float sunH = sin(sunAngle * 6.2831853);
-	bool day = sunAngle < 0.5;
-	vec3 sunCol = day ? mix(vec3(1.0, 0.5, 0.25), vec3(1.0, 0.9, 0.75), smoothstep(0.0, 0.4, sunH)) : vec3(0.5, 0.62, 1.0) * 0.35;
 
 #ifdef GODRAYS
-	vec4 sc = gbufferProjection * vec4(shadowLightPosition, 1.0);
-	float strength = smoothstep(0.02, 0.15, abs(sunH)) * (1.0 - rainStrength) * (isEyeInWater == 0 ? 1.0 : 0.0)
-		* (float(eyeBrightnessSmooth.y) / 240.0) * (day ? 0.32 : 0.12);
+	// rays from the sun while it's near or above the horizon (warm at sunset, as the sky is), from the moon once it's well
+	// down; the shadow light switches to the moon at sunset already, which made blue rays rise from the setting sun
+	vec3 U = gbufferModelView[1].xyz, S = normalize(sunPosition);
+	float sunUp = dot(S, U);
+	bool fromSun = sunUp > -0.06;
+	vec3 rayDir = fromSun ? S : -S;
+	vec3 rayCol = fromSun ? mix(vec3(1.0, 0.48, 0.22), vec3(1.0, 0.9, 0.75), smoothstep(0.0, 0.35, sunUp)) : vec3(0.5, 0.62, 1.0) * 0.35;
+	float strength = (fromSun ? smoothstep(-0.06, 0.06, sunUp) * 0.32 : smoothstep(0.06, 0.2, -sunUp) * 0.12)
+		* (1.0 - rainStrength) * (isEyeInWater == 0 ? 1.0 : 0.0) * (float(eyeBrightnessSmooth.y) / 240.0);
+	vec4 sc = gbufferProjection * vec4(rayDir * 100.0, 1.0);
 	if (sc.w > 0.0 && strength > 0.001) {
 		vec2 sun = sc.xy / sc.w * 0.5 + 0.5;
 		vec2 delta = (sun - texcoord) / float(GODRAY_SAMPLES);
@@ -99,7 +103,7 @@ void main() {
 		}
 		float aspect = gbufferProjection[1][1] / gbufferProjection[0][0];
 		float glow = exp(-length((texcoord - sun) * vec2(1.0 / aspect, 1.0)) * 2.5);
-		col += sunCol * (acc / float(GODRAY_SAMPLES)) * glow * strength;
+		col += rayCol * (acc / float(GODRAY_SAMPLES)) * glow * strength;
 	}
 #endif
 

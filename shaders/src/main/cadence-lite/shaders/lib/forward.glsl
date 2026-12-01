@@ -97,6 +97,7 @@ in float emissive;
 uniform sampler2DShadow shadowtex0;
 #endif
 uniform vec3 shadowLightPosition;
+uniform vec3 skyColor;
 uniform float sunAngle;
 uniform float rainStrength;
 uniform float viewWidth;
@@ -105,7 +106,6 @@ uniform float viewWidth;
 in vec3 viewPos;
 in vec3 worldPos;
 in float isWater;
-uniform vec3 skyColor;
 uniform mat4 gbufferModelView;
 #endif
 
@@ -183,7 +183,11 @@ void main() {
 #endif
 	}
 	float direct = vis * clamp(NdotL * 3.0, 0.0, 1.0);
-	light *= mix(1.0, 1.0 - SHADOW_STRENGTH, skyW * (1.0 - direct));
+	// shade is lit by the sky, not the sun: a touch of the sky's colour in it (same brightness), against the warm sunlight
+	// below, rather than plain grey. Every preset, no cost.
+	vec3 skyTint = clamp(skyColor / max(luma(skyColor), 0.02), 0.0, 2.0);
+	vec3 shadeCol = mix(vec3(1.0), skyTint, day ? 0.22 : 0.12) * (1.0 - SHADOW_STRENGTH);
+	light *= mix(vec3(1.0), shadeCol, skyW * (1.0 - direct));
 	// nights a little darker than vanilla's where only the sky lights a place (torches and other block light untouched)
 	float night = day ? 0.0 : smoothstep(0.0, 0.25, -sunH);
 	light *= mix(1.0, 0.6, night * smoothstep(0.3, 0.95, lm.y) * (1.0 - smoothstep(0.1, 0.6, lm.x)));
