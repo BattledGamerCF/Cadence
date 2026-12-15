@@ -690,6 +690,8 @@ final class LodField {
 	private final long[] wetStats = new long[4];
 	/** Per verified chunk with misses: surface columns off << 16 | crown columns off. */
 	private final java.util.HashMap<Long, Integer> chunkMiss = new java.util.HashMap<>();
+	/** Dry open ground whose top sprite differs: "real -> far terrain" block pairs, counted. */
+	private final java.util.HashMap<String, Long> topMiss = new java.util.HashMap<>();
 
 	private void verify(LodChunks.Summary s) {
 		long key = LodForest.chunkKey(s.chunkX(), s.chunkZ());
@@ -752,6 +754,7 @@ final class LodField {
 			if (!realCrown && !lodCrown && !wet && LodConfig.TEXTURES) {
 				this.vs[13]++;
 				if (sameSprite(s.tex()[k] & 1023, w[4] & 1023, true)) this.vs[10]++;
+				else this.topMiss.merge(LodPalette.stateOf(s.tex()[k] & 1023) + " -> " + LodPalette.stateOf(w[4] & 1023), 1L, Long::sum);
 				if (sameSprite(s.tex()[k] >> 10 & 1023, w[4] >> 10 & 1023, false)) this.vs[11]++;
 				int a = LodClip.rgb565(s.top()[k]), b = w[1] & 0xFFFF;
 				if (Math.abs((a >> 11) - (b >> 11)) <= 2 && Math.abs((a >> 5 & 63) - (b >> 5 & 63)) <= 4 && Math.abs((a & 31) - (b & 31)) <= 2) this.vs[12]++;
@@ -780,6 +783,9 @@ final class LodField {
 				100.0 * this.vs[4] / Math.max(1, n), this.vs[5], 100.0 * this.vs[6] / Math.max(1, this.vs[5]), 100.0 * this.vs[7] / Math.max(1, n), this.vs[8],
 				100.0 * this.vs[9] / Math.max(1, this.vs[8]), 100.0 * this.vs[10] / dry, 100.0 * this.vs[11] / dry, 100.0 * this.vs[12] / dry);
 			System.out.println("cadence-lod: verify: open ground real - far terrain y, -8..8: " + java.util.Arrays.toString(this.dyHist));
+			System.out.println("cadence-lod: verify: top block misses (real -> far terrain): " + this.topMiss.entrySet().stream()
+				.sorted(java.util.Map.Entry.<String, Long>comparingByValue().reversed()).limit(8).map(e -> e.getKey() + " x" + e.getValue())
+				.collect(java.util.stream.Collectors.joining(", ")));
 			System.out.println("cadence-lod: verify: water (dry both, real only, far terrain only, both): " + java.util.Arrays.toString(this.wetStats));
 			int[] buckets = new int[6];   // chunks by surface misses: 0, 1-15, 16-63, 64-127, 128-191, 192+
 			int[] crownBuckets = new int[6];

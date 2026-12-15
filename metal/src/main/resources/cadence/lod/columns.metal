@@ -1226,10 +1226,13 @@ static inline bool compShade(constant CompFrame& f, uint2 v, device const uint* 
     }
     bool underCrown = (v.y & REC_UNDER_CROWN) != 0u;
     if (f.quadDepth.y == 0.0 || level != 0u || s.wet || underCrown && (s.face == FACE_TOP || f.tex.z == 0.0)) return true;
+    bool flat = false;
 #ifdef LOD_DETAIL_PX
     // (level 0's near detail, textures and occlusion, only where a block is at least LOD_DETAIL_PX pixels on screen; past that
-    // the cell's own color, as the coarser levels draw: its 1-block shape stays)
-    if (1.0 / max(length(s.rel) * f.tex.x, 1e-6) < float(LOD_DETAIL_PX)) return true;
+    // the cell's own colors, as the coarser levels draw: its 1-block shape stays)
+    flat = 1.0 / max(length(s.rel) * f.tex.x, 1e-6) < float(LOD_DETAIL_PX);
+    // a flat top, or a wall that keeps its own color: nothing to look up
+    if (flat && (s.face == FACE_TOP || s.face == FACE_BOTTOM || crownHit || underCrown || f.quadDepth.w == 0.0)) return true;
 #endif
     // near detail on level 0: the cell, from the hit's position (block coordinates relative to `origin`)
     float3 p = s.rel + f.camFrac.xyz;
@@ -1257,6 +1260,16 @@ static inline bool compShade(constant CompFrame& f, uint2 v, device const uint* 
     }
     int top = GEOM_Y(g);
     float y = p.y + float(f.origin.y);
+    if (flat) {
+        // a wall past the detail, in the colors the textured wall averages to: below its top block, the block under it; a grass
+        // block's (fringed) side, its top's color along the edge and its dirt under that; any other top block, its side's color
+        // (#7: whole hillsides drew in the grass side's average past the detail, olive where the textured ground was dirt)
+        float depth = float(top) - y;
+        bool fringe = (g & GEOM_FRINGE) != 0u;
+        if (fringe && depth < 3.0 / 16.0) s.albedo = comp565(color[idx] & 0xFFFFu);
+        else if (depth >= 1.0 || fringe) s.albedo = comp565((crowns[idx] >> 12) & 0xFFFFu);
+        return true;
+    }
     uint tw = f.tex.z > 0.0 ? texWords[idx] : 0u;
     if (underCrown) {
         // the ground's walls under a crown: its block's side (the crown cell's word names it), in the crown's shade
