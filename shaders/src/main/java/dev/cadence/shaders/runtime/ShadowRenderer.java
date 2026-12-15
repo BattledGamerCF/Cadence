@@ -227,25 +227,46 @@ public final class ShadowRenderer {
           (float) (camera.y - Math.floor(camera.y / interval) * interval),
           (float) (camera.z - Math.floor(camera.z / interval) * interval));
     }
-    Matrix4f projection =
-        new Matrix4f().ortho(-distance, distance, -distance, distance, 0.05f, distance * 4);
+    float near, far;
+    if (IRIS_PLANES) {
+      // Cadence: the depth range Iris and OptiFine give a pack (the light's eye at the player, 100 blocks of casters sunward,
+      // 156 behind; the pack's shadowNearPlane / shadowFarPlane win). Packs tune their depth biases to it: in the loader's
+      // old range (768 blocks deep for a 192 shadow distance) Complementary's leaf bias (0.000175) was 0.67 blocks instead
+      // of 0.22, and low sun lit the shaded side of trees through their leaves (#8). Its scene-aware light shafts also
+      // count casters by stored depth (< 0.55: 384 blocks sunward there, 100 here).
+      near = runtime.programs().globals.floatConstant("shadowNearPlane", IRIS_NEAR);
+      far = runtime.programs().globals.floatConstant("shadowFarPlane", IRIS_FAR);
+      // -1: as Iris, the distant terrain's reach (Distant Horizons there, the far terrain here), else the render distance
+      double reach = dev.cadence.shaders.cadence.render.DistantTerrain.reachBlocks();
+      float wide = reach > 0 ? (float) reach : Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0f;
+      if (near == -1.0f) near = -wide;
+      if (far == -1.0f) far = wide;
+      if (!(far > near)) {
+        near = IRIS_NEAR;
+        far = IRIS_FAR;
+      }
+    } else {
+      near = 0.05f - 2 * distance;
+      far = 2 * distance;
+    }
+    Matrix4f projection = new Matrix4f().ortho(-distance, distance, -distance, distance, near, far);
     runtime.uniforms().setShadowMatrices(projection, view);
   }
 
-  /** Never choose another light here: the uniform and the depth map must describe the same one. */
+  /**
+   * -Dcadence.shaders.shadowPlanes=wide: the loader's old depth range (the light's eye twice the shadow distance sunward,
+   * four times it deep).
+   */
+  static final boolean IRIS_PLANES = !"wide".equals(System.getProperty("cadence.shaders.shadowPlanes"));
+  static final float IRIS_NEAR = -100.05f, IRIS_FAR = 156.0f;
+
+  /**
+   * Never choose another light here: the uniform and the depth map must describe the same one. The view looks along the
+   * light from the player (as Iris's shadowModelView: the player at depth 0, the planes on either side of it).
+   */
   static Matrix4f lightView(Vector3fc direction, float distance) {
     Vector3f up = Math.abs(direction.y()) > 0.99f ? new Vector3f(0, 0, 1) : new Vector3f(0, 1, 0);
-    return new Matrix4f()
-        .lookAt(
-            direction.x() * distance * 2,
-            direction.y() * distance * 2,
-            direction.z() * distance * 2,
-            0,
-            0,
-            0,
-            up.x,
-            up.y,
-            up.z);
+    return new Matrix4f().setLookAlong(-direction.x(), -direction.y(), -direction.z(), up.x, up.y, up.z);
   }
 
   /** Snap in the light's XY basis; double intermediates retain precision far from world origin. */
