@@ -2,6 +2,11 @@
 
 Versions are `cadence` / `cadence_shaders`. The release jar contains both, plus Cadence HUD.
 
+## 1.1.0-beta.7 / shaders 0.3.38 (2026-12-20)
+
+- **Far terrain: no olive band where the real chunks end.** Past the distance where far terrain stops drawing textures (under 4 pixels a block), every wall took the average colour of its top block's side. For grass that is olive, so grassy hills turned olive at the render distance. Those walls now show the block under the grass, with a green strip along the top edge, as the textured walls and the real chunks do. GPU time is unchanged (#7).
+- **Shader packs: no sunlight through leaves at sunrise and sunset.** Cadence's shadow map covered three times the depth Iris gives packs, so the shadow offsets packs tune for Iris reached three times as far. With Complementary, a low sun lit the shaded side of trees through their leaves. Shadows now use Iris's range, or the pack's own `shadowNearPlane` and `shadowFarPlane` as under Iris (#8). BSL, Complementary Unbound, Bliss, Photon and Pegasus at noon and sunset: no shadows lost, frame times the same.
+
 ## 1.1.0-beta.6 / shaders 0.3.37 (2026-12-14)
 
 - **Voice Control works with Siri and Dictation turned off.** Apple's older speech recognizer refuses to run without them, and Voice Control showed "Listening" while hearing nothing. On macOS 26 and later it uses Apple's newer on-device speech recognition, which needs neither; the microphone is asked for when Voice Control starts, and a missing microphone or permission is shown instead of "Listening".
